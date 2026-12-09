@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import '../data/permintaan_repository.dart';
+import '../model/permintaan_darurat.dart';
+import '../widget/kartu_permintaan.dart';
+import 'form_permintaan_page.dart';
+
+class PermintaanPage extends StatefulWidget {
+  final String kodePosko;
+  final PermintaanRepository? repository;
+
+  const PermintaanPage({
+    super.key,
+    required this.kodePosko,
+    this.repository,
+  });
+
+  @override
+  State<PermintaanPage> createState() => _PermintaanPageState();
+}
+
+class _PermintaanPageState extends State<PermintaanPage>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  late PermintaanRepository _repo;
+  final List<String> _tabs = ['Semua', 'Kritis', 'Menunggu', 'Selesai'];
+  List<PermintaanDarurat> _daftar = [];
+  bool _loading = true;
+  bool _semuaPosko = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _repo = widget.repository ?? PermintaanRepository();
+    _tabController = TabController(length: _tabs.length, vsync: this);
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging) {
+        _muatData();
+      }
+    });
+    _muatData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _muatData() async {
+    setState(() => _loading = true);
+    final tab = _tabs[_tabController.index];
+    final hasil = await _repo.ambilSemua(
+      kodePosko: _semuaPosko ? null : widget.kodePosko,
+      filterTab: tab,
+    );
+    if (!mounted) return;
+    setState(() {
+      _daftar = hasil;
+      _loading = false;
+    });
+  }
+
+  Future<void> _ubahStatus(PermintaanDarurat req, String statusBaru) async {
+    if (req.id == null) return;
+    await _repo.ubahStatus(req.id!, statusBaru);
+    await _muatData();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Permintaan Darurat'),
+        actions: [
+          IconButton(
+            icon: Icon(_semuaPosko ? Icons.public : Icons.location_on),
+            tooltip: _semuaPosko
+                ? 'Menampilkan Semua Posko'
+                : 'Hanya Posko ${widget.kodePosko}',
+            onPressed: () {
+              setState(() => _semuaPosko = !_semuaPosko);
+              _muatData();
+            },
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: _tabs.map((t) => Tab(text: t)).toList(),
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _daftar.isEmpty
+              ? const Center(
+                  child: Text('Tidak ada permintaan darurat pada kategori ini.'),
+                )
+              : RefreshIndicator(
+                  onRefresh: _muatData,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.only(top: 8, bottom: 80),
+                    itemCount: _daftar.length,
+                    itemBuilder: (context, idx) {
+                      final item = _daftar[idx];
+                      return KartuPermintaan(
+                        permintaan: item,
+                        onUbahStatus: (statusBaru) =>
+                            _ubahStatus(item, statusBaru),
+                      );
+                    },
+                  ),
+                ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final created = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FormPermintaanPage(
+                kodePosko: widget.kodePosko,
+                repository: _repo,
+              ),
+            ),
+          );
+          if (created == true) _muatData();
+        },
+        icon: const Icon(Icons.add_alert_outlined),
+        label: const Text('Ajukan Kebutuhan'),
+      ),
+    );
+  }
+}

@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+import '../data/stok_repository.dart';
+import '../model/stok_posko.dart';
+
+class FormStokPage extends StatefulWidget {
+  final String kodePosko;
+  final StokPosko? stokAwal;
+  final StokRepository? repository;
+
+  const FormStokPage({
+    super.key,
+    required this.kodePosko,
+    this.stokAwal,
+    this.repository,
+  });
+
+  @override
+  State<FormStokPage> createState() => _FormStokPageState();
+}
+
+class _FormStokPageState extends State<FormStokPage> {
+  final _formKey = GlobalKey<FormState>();
+  late StokRepository _repo;
+  late TextEditingController _kodeCtrl;
+  late TextEditingController _namaCtrl;
+  late TextEditingController _jumlahCtrl;
+  late TextEditingController _ambangCtrl;
+  late String _kategori;
+  late String _satuan;
+  bool _menyimpan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _repo = widget.repository ?? StokRepository();
+    final s = widget.stokAwal;
+    _kodeCtrl = TextEditingController(text: s?.kodeBarang ?? '');
+    _namaCtrl = TextEditingController(text: s?.namaBarang ?? '');
+    _jumlahCtrl = TextEditingController(text: s?.jumlah.toString() ?? '10');
+    _ambangCtrl =
+        TextEditingController(text: s?.ambangMinimum.toString() ?? '5');
+    _kategori = s?.kategori ?? StokPosko.daftarKategori.first;
+    _satuan = s?.satuan ?? StokPosko.daftarSatuan.first;
+  }
+
+  @override
+  void dispose() {
+    _kodeCtrl.dispose();
+    _namaCtrl.dispose();
+    _jumlahCtrl.dispose();
+    _ambangCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _simpan() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _menyimpan = true);
+
+    final stok = StokPosko(
+      id: widget.stokAwal?.id,
+      kodeBarang: _kodeCtrl.text.trim().toUpperCase(),
+      namaBarang: _namaCtrl.text.trim(),
+      kategori: _kategori,
+      satuan: _satuan,
+      kodePosko: widget.stokAwal?.kodePosko ?? widget.kodePosko,
+      jumlah: int.parse(_jumlahCtrl.text.trim()),
+      ambangMinimum: int.parse(_ambangCtrl.text.trim()),
+    );
+
+    await _repo.simpan(stok);
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEdit = widget.stokAwal != null;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEdit ? 'Ubah Stok Logistik' : 'Tambah Stok Logistik'),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextFormField(
+              controller: _kodeCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Kode Barang / QR',
+                hintText: 'Misal: LOG-BERAS-01',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Kode barang wajib diisi'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _namaCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama Barang Logistik',
+                hintText: 'Misal: Beras 5 kg',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Nama barang wajib diisi'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _kategori,
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: StokPosko.daftarKategori
+                        .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _kategori = v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _satuan,
+                    decoration: const InputDecoration(
+                      labelText: 'Satuan',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: StokPosko.daftarSatuan
+                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _satuan = v);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _jumlahCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Jumlah Tersedia',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      if (n == null || n < 0) return 'Minimal 0';
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _ambangCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Ambang Minimum',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      if (n == null || n < 0) return 'Minimal 0';
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: _menyimpan ? null : _simpan,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(_menyimpan ? 'Menyimpan...' : 'Simpan Stok'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
