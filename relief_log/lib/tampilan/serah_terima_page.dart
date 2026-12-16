@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../data/permintaan_repository.dart';
+import '../data/preferensi.dart';
 import '../data/serah_terima_repository.dart';
 import '../layanan/layanan_lokasi.dart';
+import '../model/permintaan_darurat.dart';
 import '../model/posko.dart';
 import '../model/serah_terima.dart';
 import '../widget/status_tampilan.dart';
@@ -10,13 +13,19 @@ import '../widget/status_tampilan.dart';
 class SerahTerimaPage extends StatefulWidget {
   final String kodePosko;
   final String namaPetugas;
+  final String peranPetugas;
   final SerahTerimaRepository? repository;
+  final PermintaanRepository? permintaanRepository;
+  final LayananLokasi? layananLokasi;
 
   const SerahTerimaPage({
     super.key,
     required this.kodePosko,
     required this.namaPetugas,
+    this.peranPetugas = 'Koordinator Posko',
     this.repository,
+    this.permintaanRepository,
+    this.layananLokasi,
   });
 
   @override
@@ -26,7 +35,8 @@ class SerahTerimaPage extends StatefulWidget {
 class _SerahTerimaPageState extends State<SerahTerimaPage> {
   final _formKey = GlobalKey<FormState>();
   late SerahTerimaRepository _repo;
-  final _layananLokasi = LayananLokasi();
+  late PermintaanRepository _permintaanRepo;
+  late LayananLokasi _layananLokasi;
   final _picker = ImagePicker();
 
   late TextEditingController _manifestCtrl;
@@ -39,15 +49,25 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
   String? _fotoBase64;
   bool _sedangProses = false;
   bool _loadingRiwayat = true;
+  bool _semuaPosko = true;
   String? _errorRiwayat;
   List<SerahTerima> _riwayat = [];
+  List<PermintaanDarurat> _permintaanAktif = [];
+  int? _idPermintaanTerpilih;
+
+  String _buatNomorManifestBaru() {
+    final tahun = DateTime.now().year;
+    final seq = (DateTime.now().millisecondsSinceEpoch % 9000 + 1000).toString();
+    return 'MNF-$tahun-$seq';
+  }
 
   @override
   void initState() {
     super.initState();
     _repo = widget.repository ?? SerahTerimaRepository();
-    final seq = (DateTime.now().millisecondsSinceEpoch % 9000 + 1000).toString();
-    _manifestCtrl = TextEditingController(text: 'MNF-2026-$seq');
+    _permintaanRepo = widget.permintaanRepository ?? PermintaanRepository();
+    _layananLokasi = widget.layananLokasi ?? LayananLokasi();
+    _manifestCtrl = TextEditingController(text: _buatNomorManifestBaru());
     _muatRiwayat();
     _rekamLokasi();
   }
@@ -66,10 +86,21 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
       _errorRiwayat = null;
     });
     try {
-      final list = await _repo.ambilSemua();
+      final list = await _repo.ambilSemua(
+        kodePosko: _semuaPosko ? null : widget.kodePosko,
+      );
+      final reqPosko = await _permintaanRepo.ambilSemua(
+        kodePosko: widget.kodePosko,
+      );
+      final aktif = reqPosko.where((r) => r.status != 'Selesai').toList();
       if (!mounted) return;
       setState(() {
         _riwayat = list;
+        _permintaanAktif = aktif;
+        if (_idPermintaanTerpilih != null &&
+            !aktif.any((r) => r.id == _idPermintaanTerpilih)) {
+          _idPermintaanTerpilih = null;
+        }
         _loadingRiwayat = false;
       });
     } catch (e) {
@@ -121,6 +152,16 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _sedangProses = true);
 
+    PermintaanDarurat? reqTerpilih;
+    if (_idPermintaanTerpilih != null) {
+      for (final r in _permintaanAktif) {
+        if (r.id == _idPermintaanTerpilih) {
+          reqTerpilih = r;
+          break;
+        }
+      }
+    }
+
     final posko = Posko.cariByKode(widget.kodePosko);
     final pod = SerahTerima(
       nomorManifest: _manifestCtrl.text.trim().toUpperCase(),
@@ -130,23 +171,61 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
       latitude: _lat ?? posko.latitude,
       longitude: _lng ?? posko.longitude,
       fotoBuktiBase64: _fotoBase64,
+      kodeRequest: reqTerpilih?.kodeRequest,
     );
 
     await _repo.simpan(pod);
+    if (reqTerpilih?.id != null) {
+      await _permintaanRepo.ubahStatus(reqTerpilih!.id!, 'Selesai');
+    }
     if (!mounted) return;
     _penerimaCtrl.clear();
     _rincianCtrl.clear();
     setState(() {
       _fotoBase64 = null;
+      _idPermintaanTerpilih = null;
       _sedangProses = false;
-      final seq =
-          (DateTime.now().millisecondsSinceEpoch % 9000 + 1000).toString();
-      _manifestCtrl.text = 'MNF-2026-$seq';
+      _manifestCtrl.text = _buatNomorManifestBaru();
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bukti Serah Terima (POD) tersimpan lokal.')),
+      SnackBar(
+        content: Text(
+          reqTerpilih != null
+              ? 'Bukti POD tersimpan & permintaan ${reqTerpilih.kodeRequest} ditandai Selesai.'
+              : 'Bukti Serah Terima (POD) tersimpan lokal.',
+        ),
+      ),
     );
-    _muatRiwayat();
+    await _muatRiwayat();
+  }
+
+  Future<void> _hapusPod(SerahTerima pod) async {
+    if (pod.id == null) return;
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Bukti Serah Terima?'),
+        content: Text(
+          'Data POD ${pod.nomorManifest} (${pod.penerima}) akan dihapus dari penyimpanan lokal.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (konfirmasi != true) return;
+    await _repo.hapus(pod.id!);
+    await _muatRiwayat();
   }
 
   void _tampilkanPratinjauFoto(SerahTerima pod) {
@@ -186,8 +265,24 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bolehHapus = Preferensi.dapatHapusData(widget.peranPetugas);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Verifikasi Serah Terima (POD)')),
+      appBar: AppBar(
+        title: const Text('Verifikasi Serah Terima (POD)'),
+        actions: [
+          IconButton(
+            icon: Icon(_semuaPosko ? Icons.public : Icons.location_on),
+            tooltip: _semuaPosko
+                ? 'Menampilkan Semua Posko'
+                : 'Hanya Posko ${widget.kodePosko}',
+            onPressed: () {
+              setState(() => _semuaPosko = !_semuaPosko);
+              _muatRiwayat();
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -200,11 +295,53 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
                   controller: _manifestCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Nomor Manifest Pengiriman',
+                    hintText: 'Format: MNF-2026-1001',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Nomor manifest wajib diisi'
-                      : null,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Nomor manifest wajib diisi';
+                    }
+                    if (!SerahTerima.isManifestValid(v)) {
+                      return 'Format harus MNF-YYYY-NNNN';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int?>(
+                  key: ValueKey(_idPermintaanTerpilih),
+                  initialValue: _idPermintaanTerpilih,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Tautkan Permintaan Darurat (Opsional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('Tidak ditautkan'),
+                    ),
+                    ..._permintaanAktif.map(
+                      (r) => DropdownMenuItem<int?>(
+                        value: r.id,
+                        child: Text(
+                          '${r.kodeRequest} — ${r.namaKebutuhan} (${r.jumlahDiminta})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    setState(() => _idPermintaanTerpilih = val);
+                    if (val != null && _rincianCtrl.text.trim().isEmpty) {
+                      final req = _permintaanAktif.firstWhere(
+                        (r) => r.id == val,
+                      );
+                      _rincianCtrl.text =
+                          '${req.jumlahDiminta} unit ${req.namaKebutuhan}';
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -331,12 +468,29 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
                         ),
                   title: Text('${pod.nomorManifest} • ${pod.kodePosko}'),
                   subtitle: Text(
-                    'Penerima: ${pod.penerima}\n${pod.rincianBarang}\nGPS: ${pod.latitude.toStringAsFixed(4)}, ${pod.longitude.toStringAsFixed(4)}',
+                    'Penerima: ${pod.penerima}\n'
+                    '${pod.rincianBarang}'
+                    '${pod.kodeRequest != null ? " (${pod.kodeRequest})" : ""}\n'
+                    'GPS: ${pod.latitude.toStringAsFixed(4)}, ${pod.longitude.toStringAsFixed(4)}',
                   ),
                   isThreeLine: true,
-                  trailing: Icon(
-                    pod.tersinkron ? Icons.cloud_done : Icons.cloud_off,
-                    color: pod.tersinkron ? Colors.green : Colors.orange,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        pod.tersinkron ? Icons.cloud_done : Icons.cloud_off,
+                        color: pod.tersinkron ? Colors.green : Colors.orange,
+                      ),
+                      if (bolehHapus && pod.id != null) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          tooltip: 'Hapus POD',
+                          onPressed: () => _hapusPod(pod),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

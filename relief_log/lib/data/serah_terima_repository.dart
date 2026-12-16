@@ -34,6 +34,11 @@ class SerahTerimaRepository {
     }
   }
 
+  Future<void> hapus(int id) async {
+    final db = await _dbLokal.database;
+    await _dbLokal.serahTerimaStore.record(id).delete(db);
+  }
+
   Future<List<SerahTerima>> ambilBelumTersinkron() async {
     final db = await _dbLokal.database;
     final snapshots = await _dbLokal.serahTerimaStore.find(

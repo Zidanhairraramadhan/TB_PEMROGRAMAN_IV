@@ -3,16 +3,16 @@ import '../model/stok_posko.dart';
 
 class KartuStok extends StatelessWidget {
   final StokPosko stok;
-  final VoidCallback onTambah;
-  final VoidCallback onKurang;
-  final VoidCallback onEdit;
+  final VoidCallback? onTambah;
+  final VoidCallback? onKurang;
+  final VoidCallback? onEdit;
 
   const KartuStok({
     super.key,
     required this.stok,
-    required this.onTambah,
-    required this.onKurang,
-    required this.onEdit,
+    this.onTambah,
+    this.onKurang,
+    this.onEdit,
   });
 
   IconData _ikonKategori(String kategori) {
@@ -122,12 +122,13 @@ class KartuStok extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const Spacer(),
-                  IconButton.outlined(
-                    icon: const Icon(Icons.remove, size: 18),
-                    tooltip: 'Kurangi stok',
-                    onPressed: stok.jumlah > 0 ? onKurang : null,
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  if (onKurang != null)
+                    IconButton.outlined(
+                      icon: const Icon(Icons.remove, size: 18),
+                      tooltip: 'Kurangi stok',
+                      onPressed: stok.jumlah > 0 ? onKurang : null,
+                      visualDensity: VisualDensity.compact,
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
@@ -138,12 +139,13 @@ class KartuStok extends StatelessWidget {
                           ),
                     ),
                   ),
-                  IconButton.filledTonal(
-                    icon: const Icon(Icons.add, size: 18),
-                    tooltip: 'Tambah stok',
-                    onPressed: onTambah,
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  if (onTambah != null)
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.add, size: 18),
+                      tooltip: 'Tambah stok',
+                      onPressed: onTambah,
+                      visualDensity: VisualDensity.compact,
+                    ),
                 ],
               ),
             ],

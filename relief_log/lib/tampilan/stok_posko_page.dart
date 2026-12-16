@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/preferensi.dart';
 import '../data/stok_repository.dart';
 import '../model/stok_posko.dart';
 import '../widget/kartu_stok.dart';
@@ -8,11 +9,13 @@ import 'pindai_barang_page.dart';
 
 class StokPoskoPage extends StatefulWidget {
   final String kodePosko;
+  final String peranPetugas;
   final StokRepository? repository;
 
   const StokPoskoPage({
     super.key,
     required this.kodePosko,
+    this.peranPetugas = 'Koordinator Posko',
     this.repository,
   });
 
@@ -33,6 +36,7 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
   void initState() {
     super.initState();
     _repo = widget.repository ?? StokRepository();
+    _semuaPosko = widget.peranPetugas == 'Admin BPBD';
     _muatData();
   }
 
@@ -76,6 +80,7 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
   @override
   Widget build(BuildContext context) {
     final kategoriList = ['Semua', ...StokPosko.daftarKategori];
+    final bolehKelola = Preferensi.dapatKelolaMasterStok(widget.peranPetugas);
 
     return Scaffold(
       appBar: AppBar(
@@ -154,6 +159,20 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
             ),
           ),
           const SizedBox(height: 6),
+          if (!bolehKelola)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'Mode ${widget.peranPetugas}: tampilan baca saja. Gunakan Pindai QR untuk bongkar muat.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -177,21 +196,28 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
                                 final item = _daftarStok[idx];
                                 return KartuStok(
                                   stok: item,
-                                  onTambah: () => _ubahJumlah(item, 1),
-                                  onKurang: () => _ubahJumlah(item, -1),
-                                  onEdit: () async {
-                                    final updated = await Navigator.push<bool>(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => FormStokPage(
-                                          kodePosko: widget.kodePosko,
-                                          stokAwal: item,
-                                          repository: _repo,
-                                        ),
-                                      ),
-                                    );
-                                    if (updated == true) _muatData();
-                                  },
+                                  onTambah: bolehKelola
+                                      ? () => _ubahJumlah(item, 1)
+                                      : null,
+                                  onKurang: bolehKelola
+                                      ? () => _ubahJumlah(item, -1)
+                                      : null,
+                                  onEdit: bolehKelola
+                                      ? () async {
+                                          final updated =
+                                              await Navigator.push<bool>(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => FormStokPage(
+                                                kodePosko: widget.kodePosko,
+                                                stokAwal: item,
+                                                repository: _repo,
+                                              ),
+                                            ),
+                                          );
+                                          if (updated == true) _muatData();
+                                        }
+                                      : null,
                                 );
                               },
                             ),
@@ -199,22 +225,24 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final created = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => FormStokPage(
-                kodePosko: widget.kodePosko,
-                repository: _repo,
-              ),
-            ),
-          );
-          if (created == true) _muatData();
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah Stok'),
-      ),
+      floatingActionButton: bolehKelola
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final created = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FormStokPage(
+                      kodePosko: widget.kodePosko,
+                      repository: _repo,
+                    ),
+                  ),
+                );
+                if (created == true) _muatData();
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Tambah Stok'),
+            )
+          : null,
     );
   }
 }

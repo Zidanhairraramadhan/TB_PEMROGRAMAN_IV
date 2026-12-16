@@ -5,11 +5,13 @@ import '../data/stok_repository.dart';
 class PindaiBarangPage extends StatefulWidget {
   final String kodePosko;
   final StokRepository? repository;
+  final bool aktifkanKamera;
 
   const PindaiBarangPage({
     super.key,
     required this.kodePosko,
     this.repository,
+    this.aktifkanKamera = true,
   });
 
   @override
@@ -116,38 +118,50 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
                 color: Colors.black,
-                child: MobileScanner(
-                  onDetect: (capture) {
-                    final barcode = capture.barcodes.firstOrNull;
-                    final raw = barcode?.rawValue;
-                    if (raw != null && raw.isNotEmpty) {
-                      _prosesKode(raw, dariKamera: true);
-                    }
-                  },
-                  errorBuilder: (context, error) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.videocam_off_outlined,
-                              color: Colors.white70,
-                              size: 42,
+                child: widget.aktifkanKamera
+                    ? MobileScanner(
+                        onDetect: (capture) {
+                          final barcode = capture.barcodes.firstOrNull;
+                          final raw = barcode?.rawValue;
+                          if (raw != null && raw.isNotEmpty) {
+                            _prosesKode(raw, dariKamera: true);
+                          }
+                        },
+                        errorBuilder: (context, error) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.videocam_off_outlined,
+                                    color: Colors.white70,
+                                    size: 42,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Kamera tidak tersedia (${error.errorCode.name}).\nGunakan input manual kode QR di bawah.',
+                                    textAlign: TextAlign.center,
+                                    style:
+                                        const TextStyle(color: Colors.white70),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Kamera tidak tersedia (${error.errorCode.name}).\nGunakan input manual kode QR di bawah.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                          ],
+                          );
+                        },
+                      )
+                    : const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text(
+                            'Pratinjau kamera nonaktif.\nGunakan input manual kode QR di bawah.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white70),
+                          ),
                         ),
                       ),
-                    );
-                  },
-                ),
               ),
             ),
           ),

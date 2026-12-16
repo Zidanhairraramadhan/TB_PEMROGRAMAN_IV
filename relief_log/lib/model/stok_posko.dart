@@ -9,6 +9,7 @@ class StokPosko {
   final int ambangMinimum;
   final DateTime diperbaruiPada;
   final bool tersinkron;
+  final bool pernahSinkron;
 
   static const List<String> daftarKategori = [
     'Pangan',
@@ -37,9 +38,11 @@ class StokPosko {
     required this.ambangMinimum,
     DateTime? diperbaruiPada,
     this.tersinkron = false,
+    bool? pernahSinkron,
   })  : assert(jumlah >= 0, 'Jumlah stok tidak boleh negatif'),
         jumlah = jumlah < 0 ? 0 : jumlah,
-        diperbaruiPada = diperbaruiPada ?? DateTime.now();
+        diperbaruiPada = diperbaruiPada ?? DateTime.now(),
+        pernahSinkron = pernahSinkron ?? tersinkron;
 
   bool get isKritis => jumlah <= ambangMinimum;
 
@@ -54,6 +57,7 @@ class StokPosko {
     int? ambangMinimum,
     DateTime? diperbaruiPada,
     bool? tersinkron,
+    bool? pernahSinkron,
   }) {
     return StokPosko(
       id: id ?? this.id,
@@ -66,6 +70,7 @@ class StokPosko {
       ambangMinimum: ambangMinimum ?? this.ambangMinimum,
       diperbaruiPada: diperbaruiPada ?? this.diperbaruiPada,
       tersinkron: tersinkron ?? this.tersinkron,
+      pernahSinkron: pernahSinkron ?? this.pernahSinkron,
     );
   }
 
@@ -80,11 +85,13 @@ class StokPosko {
       'ambangMinimum': ambangMinimum,
       'diperbaruiPada': diperbaruiPada.toIso8601String(),
       'tersinkron': tersinkron,
+      'pernahSinkron': pernahSinkron,
     };
   }
 
   factory StokPosko.fromMap(Map<String, dynamic> map, {int? id}) {
     final parsedJumlah = (map['jumlah'] as num?)?.toInt() ?? 0;
+    final sudahSinkron = map['tersinkron'] as bool? ?? false;
     return StokPosko(
       id: id ?? (map['id'] as num?)?.toInt(),
       kodeBarang: map['kodeBarang'] as String? ?? '',
@@ -97,7 +104,8 @@ class StokPosko {
       diperbaruiPada: map['diperbaruiPada'] != null
           ? DateTime.tryParse(map['diperbaruiPada'] as String) ?? DateTime.now()
           : DateTime.now(),
-      tersinkron: map['tersinkron'] as bool? ?? false,
+      tersinkron: sudahSinkron,
+      pernahSinkron: (map['pernahSinkron'] as bool?) ?? sudahSinkron,
     );
   }
 

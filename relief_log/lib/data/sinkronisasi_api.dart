@@ -84,8 +84,8 @@ class SinkronisasiApi {
 
     try {
       for (final item in stokPending) {
-        final ok = item.id != null
-            ? await _kirimPut('/posts/${item.id}', item.toJson())
+        final ok = (item.pernahSinkron && item.id != null)
+            ? await _kirimPutAtauFallbackPost(item.id!, item.toJson())
             : await _kirimPost('/posts', item.toJson());
         if (ok && item.id != null) {
           await _stokRepo.tandaiTersinkron(item.id!);
@@ -153,8 +153,14 @@ class SinkronisasiApi {
     return response.statusCode >= 200 && response.statusCode < 300;
   }
 
-  Future<bool> _kirimPut(String endpoint, Map<String, dynamic> body) async {
-    final uri = Uri.parse('$baseUrl$endpoint');
+  /// Mengirim pembaruan (`PUT`) untuk stok yang sudah pernah tersinkron.
+  /// Jika server mock mengembalikan 404/500 untuk ID lokal > 100, otomatis
+  /// beralih ke `POST /posts` agar antrean lokal tidak macet.
+  Future<bool> _kirimPutAtauFallbackPost(
+    int id,
+    Map<String, dynamic> body,
+  ) async {
+    final uri = Uri.parse('$baseUrl/posts/$id');
     final response = await _client
         .put(
           uri,
@@ -162,6 +168,12 @@ class SinkronisasiApi {
           body: jsonEncode(body),
         )
         .timeout(defaultTimeout);
-    return response.statusCode >= 200 && response.statusCode < 300;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return true;
+    }
+    if (response.statusCode == 404 || response.statusCode == 500) {
+      return _kirimPost('/posts', body);
+    }
+    return false;
   }
 }

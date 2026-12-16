@@ -28,6 +28,7 @@ class _FormStokPageState extends State<FormStokPage> {
   late String _kategori;
   late String _satuan;
   bool _menyimpan = false;
+  String? _errorDuplikatKode;
 
   @override
   void initState() {
@@ -53,18 +54,38 @@ class _FormStokPageState extends State<FormStokPage> {
   }
 
   Future<void> _simpan() async {
+    setState(() => _errorDuplikatKode = null);
     if (!_formKey.currentState!.validate()) return;
     setState(() => _menyimpan = true);
 
+    final targetKodePosko = widget.stokAwal?.kodePosko ?? widget.kodePosko;
+    final kodeBersih = _kodeCtrl.text.trim().toUpperCase();
+    final duplikat = await _repo.cariByKodeBarang(
+      kodeBersih,
+      kodePosko: targetKodePosko,
+    );
+
+    if (!mounted) return;
+    if (duplikat != null && duplikat.id != widget.stokAwal?.id) {
+      setState(() {
+        _menyimpan = false;
+        _errorDuplikatKode =
+            'Kode "$kodeBersih" sudah terdaftar di posko $targetKodePosko';
+      });
+      _formKey.currentState!.validate();
+      return;
+    }
+
     final stok = StokPosko(
       id: widget.stokAwal?.id,
-      kodeBarang: _kodeCtrl.text.trim().toUpperCase(),
+      kodeBarang: kodeBersih,
       namaBarang: _namaCtrl.text.trim(),
       kategori: _kategori,
       satuan: _satuan,
-      kodePosko: widget.stokAwal?.kodePosko ?? widget.kodePosko,
+      kodePosko: targetKodePosko,
       jumlah: int.parse(_jumlahCtrl.text.trim()),
       ambangMinimum: int.parse(_ambangCtrl.text.trim()),
+      pernahSinkron: widget.stokAwal?.pernahSinkron,
     );
 
     await _repo.simpan(stok);
@@ -134,9 +155,20 @@ class _FormStokPageState extends State<FormStokPage> {
                 hintText: 'Misal: LOG-BERAS-01',
                 border: OutlineInputBorder(),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Kode barang wajib diisi'
-                  : null,
+              onChanged: (_) {
+                if (_errorDuplikatKode != null) {
+                  setState(() => _errorDuplikatKode = null);
+                }
+              },
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Kode barang wajib diisi';
+                }
+                if (_errorDuplikatKode != null) {
+                  return _errorDuplikatKode;
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 14),
             TextFormField(

@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relief_log/data/database_lokal.dart';
 import 'package:relief_log/data/permintaan_repository.dart';
+import 'package:relief_log/data/preferensi.dart';
 import 'package:relief_log/data/serah_terima_repository.dart';
 import 'package:relief_log/data/sinkronisasi_api.dart';
 import 'package:relief_log/data/stok_repository.dart';
@@ -71,7 +72,12 @@ void main() {
       expect(restored.prioritas, 'Kritis');
     });
 
-    test('SerahTerima toMap dan fromMap menyimpan koordinat & fotoBase64', () {
+    test('SerahTerima validasi manifest MNF-YYYY-NNNN, toMap, dan fromMap', () {
+      expect(SerahTerima.isManifestValid('MNF-2026-0011'), isTrue);
+      expect(SerahTerima.isManifestValid('mnf-2026-9999'), isTrue);
+      expect(SerahTerima.isManifestValid('MNF-26-11'), isFalse);
+      expect(SerahTerima.isManifestValid('INVALID'), isFalse);
+
       final pod = SerahTerima(
         nomorManifest: 'MNF-2026-0011',
         kodePosko: 'PSK-CJR-01',
@@ -80,11 +86,30 @@ void main() {
         latitude: -6.8224,
         longitude: 107.1396,
         fotoBuktiBase64: 'YWJj',
+        kodeRequest: 'REQ-2026-0001',
       );
 
       final restored = SerahTerima.fromMap(pod.toMap());
       expect(restored.nomorManifest, 'MNF-2026-0011');
       expect(restored.fotoBuktiBase64, 'YWJj');
+      expect(restored.kodeRequest, 'REQ-2026-0001');
+    });
+
+    test('Preferensi matriks hak akses sesuai peran aktor', () {
+      expect(Preferensi.dapatKelolaMasterStok('Koordinator Posko'), isTrue);
+      expect(Preferensi.dapatKelolaMasterStok('Relawan Armada'), isFalse);
+      expect(Preferensi.dapatKelolaMasterStok('Admin BPBD'), isTrue);
+
+      expect(Preferensi.dapatAjukanPermintaan('Relawan Armada'), isFalse);
+      expect(Preferensi.dapatHapusData('Relawan Armada'), isFalse);
+      expect(
+        Preferensi.statusPermintaanDiizinkan('Relawan Armada'),
+        ['Dikirim', 'Selesai'],
+      );
+      expect(
+        Preferensi.statusPermintaanDiizinkan('Admin BPBD'),
+        ['Menunggu', 'Dikirim', 'Selesai'],
+      );
     });
   });
 
@@ -142,7 +167,7 @@ void main() {
       await reqRepo.hapus(reqId);
       expect(await reqRepo.ambilSemua(), isEmpty);
 
-      await podRepo.simpan(
+      final podId = await podRepo.simpan(
         SerahTerima(
           nomorManifest: 'MNF-2026-0777',
           kodePosko: 'PSK-CJR-01',
@@ -152,9 +177,86 @@ void main() {
           longitude: 107.13,
         ),
       );
-      final listPod = await podRepo.ambilSemua();
-      expect(listPod.length, 1);
-      expect(listPod.first.tersinkron, isFalse);
+      await podRepo.simpan(
+        SerahTerima(
+          nomorManifest: 'MNF-2026-0778',
+          kodePosko: 'PSK-WRS-03',
+          penerima: 'Siti',
+          rincianBarang: '10 Selimut',
+          latitude: -6.85,
+          longitude: 107.10,
+        ),
+      );
+      final listPodCjr = await podRepo.ambilSemua(kodePosko: 'PSK-CJR-01');
+      expect(listPodCjr.length, 1);
+      expect(listPodCjr.first.tersinkron, isFalse);
+
+      await podRepo.hapus(podId);
+      expect(await podRepo.ambilSemua(kodePosko: 'PSK-CJR-01'), isEmpty);
+    });
+
+    test('SinkronisasiApi membedakan POST (baru) vs PUT (update) dan fallback',
+        () async {
+      final dbLokal = DatabaseLokal();
+      await dbLokal.gunakanDatabaseTest(seed: false);
+      final stokRepo = StokRepository(dbLokal: dbLokal);
+      final reqRepo = PermintaanRepository(dbLokal: dbLokal);
+      final podRepo = SerahTerimaRepository(dbLokal: dbLokal);
+
+      final idStok = await stokRepo.simpan(
+        StokPosko(
+          kodeBarang: 'LOG-BARU-01',
+          namaBarang: 'Matras Lipat',
+          kategori: 'Hunian/Tenda',
+          satuan: 'buah',
+          kodePosko: 'PSK-CJR-01',
+          jumlah: 12,
+          ambangMinimum: 4,
+        ),
+      );
+
+      final metodeTercatat = <String>[];
+      final client = MockClient((request) async {
+        metodeTercatat.add(request.method);
+        return http.Response(jsonEncode({'id': 1}), 200);
+      });
+
+      final api = SinkronisasiApi(
+        client: client,
+        stokRepo: stokRepo,
+        permintaanRepo: reqRepo,
+        serahTerimaRepo: podRepo,
+      );
+
+      // Sinkronisasi pertama untuk rekaman baru menggunakan POST
+      await api.sinkronkanSemua();
+      expect(metodeTercatat, ['POST']);
+
+      // Setelah stok diubah, rekaman sudah pernah sinkron -> gunakan PUT
+      metodeTercatat.clear();
+      await stokRepo.ubahJumlah(idStok, 3);
+      await api.sinkronkanSemua();
+      expect(metodeTercatat, ['PUT']);
+
+      // Jika PUT ke server mock gagal 500 (misal ID > 100), otomatis fallback ke POST
+      metodeTercatat.clear();
+      await stokRepo.ubahJumlah(idStok, -1);
+      final fallbackClient = MockClient((request) async {
+        metodeTercatat.add(request.method);
+        if (request.method == 'PUT') {
+          return http.Response('Server Error', 500);
+        }
+        return http.Response(jsonEncode({'id': 101}), 201);
+      });
+      final apiFallback = SinkronisasiApi(
+        client: fallbackClient,
+        stokRepo: stokRepo,
+        permintaanRepo: reqRepo,
+        serahTerimaRepo: podRepo,
+      );
+      final hasilFallback = await apiFallback.sinkronkanSemua();
+      expect(hasilFallback.berhasil, isTrue);
+      expect(metodeTercatat, ['PUT', 'POST']);
     });
 
     test('SinkronisasiApi berhasil saat daring dan modeLuring saat gagal', () async {

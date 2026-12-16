@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/permintaan_repository.dart';
+import '../data/preferensi.dart';
 import '../model/permintaan_darurat.dart';
 import '../widget/kartu_permintaan.dart';
 import '../widget/status_tampilan.dart';
@@ -7,11 +8,13 @@ import 'form_permintaan_page.dart';
 
 class PermintaanPage extends StatefulWidget {
   final String kodePosko;
+  final String peranPetugas;
   final PermintaanRepository? repository;
 
   const PermintaanPage({
     super.key,
     required this.kodePosko,
+    this.peranPetugas = 'Koordinator Posko',
     this.repository,
   });
 
@@ -110,6 +113,11 @@ class _PermintaanPageState extends State<PermintaanPage>
 
   @override
   Widget build(BuildContext context) {
+    final bolehAjukan = Preferensi.dapatAjukanPermintaan(widget.peranPetugas);
+    final bolehHapus = Preferensi.dapatHapusData(widget.peranPetugas);
+    final statusDiizinkan =
+        Preferensi.statusPermintaanDiizinkan(widget.peranPetugas);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Permintaan Darurat'),
@@ -152,29 +160,34 @@ class _PermintaanPageState extends State<PermintaanPage>
                           final item = _daftar[idx];
                           return KartuPermintaan(
                             permintaan: item,
+                            daftarStatusDiizinkan: statusDiizinkan,
                             onUbahStatus: (statusBaru) =>
                                 _ubahStatus(item, statusBaru),
-                            onHapus: () => _hapusPermintaan(item),
+                            onHapus: bolehHapus
+                                ? () => _hapusPermintaan(item)
+                                : null,
                           );
                         },
                       ),
                     ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final created = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => FormPermintaanPage(
-                kodePosko: widget.kodePosko,
-                repository: _repo,
-              ),
-            ),
-          );
-          if (created == true) _muatData();
-        },
-        icon: const Icon(Icons.add_alert_outlined),
-        label: const Text('Ajukan Kebutuhan'),
-      ),
+      floatingActionButton: bolehAjukan
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final created = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FormPermintaanPage(
+                      kodePosko: widget.kodePosko,
+                      repository: _repo,
+                    ),
+                  ),
+                );
+                if (created == true) _muatData();
+              },
+              icon: const Icon(Icons.add_alert_outlined),
+              label: const Text('Ajukan Kebutuhan'),
+            )
+          : null,
     );
   }
 }

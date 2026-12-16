@@ -5,12 +5,14 @@ class KartuPermintaan extends StatelessWidget {
   final PermintaanDarurat permintaan;
   final ValueChanged<String>? onUbahStatus;
   final VoidCallback? onHapus;
+  final List<String>? daftarStatusDiizinkan;
 
   const KartuPermintaan({
     super.key,
     required this.permintaan,
     this.onUbahStatus,
     this.onHapus,
+    this.daftarStatusDiizinkan,
   });
 
   Color _warnaPrioritas(BuildContext context, String prioritas) {
@@ -136,14 +138,15 @@ class KartuPermintaan extends StatelessWidget {
                 if (onUbahStatus != null && permintaan.status != 'Selesai')
                   PopupMenuButton<String>(
                     onSelected: onUbahStatus,
-                    itemBuilder: (_) => PermintaanDarurat.daftarStatus
-                        .map(
-                          (s) => PopupMenuItem(
-                            value: s,
-                            child: Text('Ubah ke $s'),
-                          ),
-                        )
-                        .toList(),
+                    itemBuilder: (_) =>
+                        (daftarStatusDiizinkan ?? PermintaanDarurat.daftarStatus)
+                            .map(
+                              (s) => PopupMenuItem(
+                                value: s,
+                                child: Text('Ubah ke $s'),
+                              ),
+                            )
+                            .toList(),
                     child: const Chip(
                       label: Text('Update Status'),
                       avatar: Icon(Icons.sync_alt, size: 16),

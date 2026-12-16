@@ -105,6 +105,7 @@ class _BerandaPageState extends State<BerandaPage> {
   @override
   Widget build(BuildContext context) {
     final posko = Posko.cariByKode(widget.preferensi.poskoAktif);
+    final peran = widget.preferensi.peranPetugas;
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -195,6 +196,17 @@ class _BerandaPageState extends State<BerandaPage> {
                                                 .withValues(alpha: 0.85),
                                           ),
                                     ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      Preferensi.deskripsiTugasPeran(peran),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: cs.onPrimary
+                                                .withValues(alpha: 0.92),
+                                          ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -271,9 +283,14 @@ class _BerandaPageState extends State<BerandaPage> {
                             subjudul: 'Inventaris & filter kategori',
                             ikon: Icons.inventory_outlined,
                             warna: Colors.teal,
+                            isUtama: Preferensi.isMenuUtamaPeran(
+                              peran,
+                              'Stok Posko',
+                            ),
                             onTap: () => _bukaHalaman(
                               StokPoskoPage(
                                 kodePosko: widget.preferensi.poskoAktif,
+                                peranPetugas: peran,
                                 repository: _stokRepo,
                               ),
                             ),
@@ -283,6 +300,10 @@ class _BerandaPageState extends State<BerandaPage> {
                             subjudul: 'Bongkar muat +/- otomatis',
                             ikon: Icons.qr_code_scanner,
                             warna: Colors.indigo,
+                            isUtama: Preferensi.isMenuUtamaPeran(
+                              peran,
+                              'Pindai QR',
+                            ),
                             onTap: () => _bukaHalaman(
                               PindaiBarangPage(
                                 kodePosko: widget.preferensi.poskoAktif,
@@ -295,9 +316,14 @@ class _BerandaPageState extends State<BerandaPage> {
                             subjudul: 'Ajukan kebutuhan mendesak',
                             ikon: Icons.emergency_outlined,
                             warna: Colors.redAccent,
+                            isUtama: Preferensi.isMenuUtamaPeran(
+                              peran,
+                              'Permintaan Darurat',
+                            ),
                             onTap: () => _bukaHalaman(
                               PermintaanPage(
                                 kodePosko: widget.preferensi.poskoAktif,
+                                peranPetugas: peran,
                                 repository: _permintaanRepo,
                               ),
                             ),
@@ -307,10 +333,16 @@ class _BerandaPageState extends State<BerandaPage> {
                             subjudul: 'Foto bukti & koordinat GPS',
                             ikon: Icons.verified_user_outlined,
                             warna: Colors.deepOrange,
+                            isUtama: Preferensi.isMenuUtamaPeran(
+                              peran,
+                              'Serah Terima (POD)',
+                            ),
                             onTap: () => _bukaHalaman(
                               SerahTerimaPage(
                                 kodePosko: widget.preferensi.poskoAktif,
                                 namaPetugas: widget.preferensi.namaPetugas,
+                                peranPetugas: peran,
+                                permintaanRepository: _permintaanRepo,
                               ),
                             ),
                           ),
@@ -319,6 +351,10 @@ class _BerandaPageState extends State<BerandaPage> {
                             subjudul: 'Sebaran posko OpenStreetMap',
                             ikon: Icons.map_outlined,
                             warna: Colors.blue,
+                            isUtama: Preferensi.isMenuUtamaPeran(
+                              peran,
+                              'Peta Posko',
+                            ),
                             onTap: () => _bukaHalaman(const PetaPoskoPage()),
                           ),
                         ],
@@ -381,6 +417,7 @@ class _MenuAksesCepat extends StatelessWidget {
   final IconData ikon;
   final Color warna;
   final VoidCallback onTap;
+  final bool isUtama;
 
   const _MenuAksesCepat({
     required this.judul,
@@ -388,6 +425,7 @@ class _MenuAksesCepat extends StatelessWidget {
     required this.ikon,
     required this.warna,
     required this.onTap,
+    this.isUtama = false,
   });
 
   @override
@@ -403,9 +441,33 @@ class _MenuAksesCepat extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              CircleAvatar(
-                backgroundColor: warna.withValues(alpha: 0.15),
-                child: Icon(ikon, color: warna),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: warna.withValues(alpha: 0.15),
+                    child: Icon(ikon, color: warna),
+                  ),
+                  if (isUtama)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: warna.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Utama',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: warna,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -47,9 +47,12 @@ class StokRepository {
     String kodeBarang, {
     String? kodePosko,
   }) async {
+    final bersih = kodeBarang.trim();
+    if (bersih.isEmpty) return null;
     final db = await _dbLokal.database;
+    final regex = RegExp('^${RegExp.escape(bersih)}\$', caseSensitive: false);
     final filters = <Filter>[
-      Filter.equals('kodeBarang', kodeBarang.trim()),
+      Filter.matchesRegExp('kodeBarang', regex),
     ];
     if (kodePosko != null && kodePosko.isNotEmpty) {
       filters.add(Filter.equals('kodePosko', kodePosko));
@@ -64,10 +67,20 @@ class StokRepository {
 
   Future<int> simpan(StokPosko stok) async {
     final db = await _dbLokal.database;
+    bool sudahPernahSinkron = stok.pernahSinkron;
+    if (stok.id != null && !sudahPernahSinkron) {
+      final snap = await _dbLokal.stokStore.record(stok.id!).getSnapshot(db);
+      if (snap != null) {
+        sudahPernahSinkron = (snap.value['pernahSinkron'] as bool? ?? false) ||
+            (snap.value['tersinkron'] as bool? ?? false);
+      }
+    }
+
     final data = stok
         .copyWith(
           diperbaruiPada: DateTime.now(),
           tersinkron: false,
+          pernahSinkron: sudahPernahSinkron,
         )
         .toMap();
 
@@ -113,6 +126,9 @@ class StokRepository {
 
   Future<void> tandaiTersinkron(int id) async {
     final db = await _dbLokal.database;
-    await _dbLokal.stokStore.record(id).update(db, {'tersinkron': true});
+    await _dbLokal.stokStore.record(id).update(db, {
+      'tersinkron': true,
+      'pernahSinkron': true,
+    });
   }
 }

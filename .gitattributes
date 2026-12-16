@@ -1,0 +1,5 @@
+# Pastikan file auto-generated registrasi plugin Flutter tetap menggunakan LF
+# agar tidak terus terdeteksi modified saat menjalankan flutter pub get / flutter test di Windows.
+**/generated_plugin_registrant.* text eol=lf
+**/generated_plugins.cmake text eol=lf
+**/GeneratedPluginRegistrant.* text eol=lf
