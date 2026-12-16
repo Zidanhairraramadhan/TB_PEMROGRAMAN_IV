@@ -5,6 +5,7 @@ import '../data/sinkronisasi_api.dart';
 import '../data/stok_repository.dart';
 import '../model/posko.dart';
 import '../widget/banner_sinkronisasi.dart';
+import '../widget/status_tampilan.dart';
 import 'permintaan_page.dart';
 import 'peta_posko_page.dart';
 import 'pilih_posko_page.dart';
@@ -40,7 +41,9 @@ class _BerandaPageState extends State<BerandaPage> {
   int _permintaanAktif = 0;
   int _belumSinkron = 0;
   bool _sedangSinkron = false;
+  bool _modeLuring = false;
   bool _loading = true;
+  String? _errorPesan;
 
   @override
   void initState() {
@@ -52,27 +55,42 @@ class _BerandaPageState extends State<BerandaPage> {
   }
 
   Future<void> _muatRingkasan() async {
-    final poskoAktif = widget.preferensi.poskoAktif;
-    final daftarStok = await _stokRepo.ambilSemua(kodePosko: poskoAktif);
-    final daftarReq = await _permintaanRepo.ambilSemua();
-    final pendingCount = await _sinkronApi.hitungBelumTersinkron();
-
-    if (!mounted) return;
     setState(() {
-      _totalStokPosko = daftarStok.fold(0, (sum, item) => sum + item.jumlah);
-      _itemStokKritis = daftarStok.where((item) => item.isKritis).length;
-      _permintaanAktif =
-          daftarReq.where((r) => r.status != 'Selesai').length;
-      _belumSinkron = pendingCount;
-      _loading = false;
+      _loading = true;
+      _errorPesan = null;
     });
+    try {
+      final poskoAktif = widget.preferensi.poskoAktif;
+      final daftarStok = await _stokRepo.ambilSemua(kodePosko: poskoAktif);
+      final daftarReq = await _permintaanRepo.ambilSemua();
+      final pendingCount = await _sinkronApi.hitungBelumTersinkron();
+
+      if (!mounted) return;
+      setState(() {
+        _totalStokPosko = daftarStok.fold(0, (sum, item) => sum + item.jumlah);
+        _itemStokKritis = daftarStok.where((item) => item.isKritis).length;
+        _permintaanAktif =
+            daftarReq.where((r) => r.status != 'Selesai').length;
+        _belumSinkron = pendingCount;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorPesan = 'Gagal memuat ringkasan posko: $e';
+      });
+    }
   }
 
   Future<void> _sinkronkan() async {
     setState(() => _sedangSinkron = true);
     final hasil = await _sinkronApi.sinkronkanSemua();
     if (!mounted) return;
-    setState(() => _sedangSinkron = false);
+    setState(() {
+      _sedangSinkron = false;
+      _modeLuring = hasil.modeLuring;
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(hasil.pesan)),
     );
@@ -104,203 +122,210 @@ class _BerandaPageState extends State<BerandaPage> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _muatRingkasan,
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [cs.primary, cs.primaryContainer],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: InkWell(
-                      onTap: () => _bukaHalaman(
-                        PilihPoskoPage(preferensi: widget.preferensi),
-                      ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 26,
-                            backgroundColor: cs.onPrimary.withValues(alpha: 0.2),
-                            child: Icon(
-                              Icons.health_and_safety_outlined,
-                              color: cs.onPrimary,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  posko.namaPosko,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(
-                                        color: cs.onPrimary,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${widget.preferensi.namaPetugas} • ${widget.preferensi.peranPetugas}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
-                                        color:
-                                            cs.onPrimary.withValues(alpha: 0.9),
-                                      ),
-                                ),
-                                Text(
-                                  'Kode: ${posko.kodePosko} • Pengungsi: ${posko.jumlahPengungsi} jiwa',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
-                                        color:
-                                            cs.onPrimary.withValues(alpha: 0.85),
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.edit_outlined, color: cs.onPrimary),
-                        ],
-                      ),
-                    ),
-                  ),
-                  BannerSinkronisasi(
-                    jumlahBelumSinkron: _belumSinkron,
-                    sedangSinkron: _sedangSinkron,
-                    onSinkronkan: _sinkronkan,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _KartuRingkasan(
-                            judul: 'Total Stok Posko',
-                            nilai: '$_totalStokPosko',
-                            ikon: Icons.inventory_2_outlined,
-                            warna: cs.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _KartuRingkasan(
-                            judul: 'Item Stok Kritis',
-                            nilai: '$_itemStokKritis',
-                            ikon: Icons.warning_amber_rounded,
-                            warna: _itemStokKritis > 0
-                                ? cs.error
-                                : Colors.green.shade700,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _KartuRingkasan(
-                            judul: 'Permintaan Aktif',
-                            nilai: '$_permintaanAktif',
-                            ikon: Icons.campaign_outlined,
-                            warna: Colors.orange.shade800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text(
-                      'Menu Operasi Lapangan',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.35,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+          : _errorPesan != null
+              ? StatusTampilan.gagal(
+                  pesan: _errorPesan!,
+                  onCobaLagi: _muatRingkasan,
+                )
+              : RefreshIndicator(
+                  onRefresh: _muatRingkasan,
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
                     children: [
-                      _MenuAksesCepat(
-                        judul: 'Stok Posko',
-                        subjudul: 'Inventaris & filter kategori',
-                        ikon: Icons.inventory_outlined,
-                        warna: Colors.teal,
-                        onTap: () => _bukaHalaman(
-                          StokPoskoPage(
-                            kodePosko: widget.preferensi.poskoAktif,
-                            repository: _stokRepo,
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [cs.primary, cs.primaryContainer],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: InkWell(
+                          onTap: () => _bukaHalaman(
+                            PilihPoskoPage(preferensi: widget.preferensi),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 26,
+                                backgroundColor:
+                                    cs.onPrimary.withValues(alpha: 0.2),
+                                child: Icon(
+                                  Icons.health_and_safety_outlined,
+                                  color: cs.onPrimary,
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      posko.namaPosko,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: cs.onPrimary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${widget.preferensi.namaPetugas} • ${widget.preferensi.peranPetugas}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: cs.onPrimary
+                                                .withValues(alpha: 0.9),
+                                          ),
+                                    ),
+                                    Text(
+                                      'Kode: ${posko.kodePosko} • Pengungsi: ${posko.jumlahPengungsi} jiwa',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: cs.onPrimary
+                                                .withValues(alpha: 0.85),
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.edit_outlined, color: cs.onPrimary),
+                            ],
                           ),
                         ),
                       ),
-                      _MenuAksesCepat(
-                        judul: 'Pindai QR',
-                        subjudul: 'Bongkar muat +/- otomatis',
-                        ikon: Icons.qr_code_scanner,
-                        warna: Colors.indigo,
-                        onTap: () => _bukaHalaman(
-                          PindaiBarangPage(
-                            kodePosko: widget.preferensi.poskoAktif,
-                            repository: _stokRepo,
-                          ),
+                      BannerSinkronisasi(
+                        jumlahBelumSinkron: _belumSinkron,
+                        sedangSinkron: _sedangSinkron,
+                        modeLuring: _modeLuring,
+                        onSinkronkan: _sinkronkan,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _KartuRingkasan(
+                                judul: 'Total Stok Posko',
+                                nilai: '$_totalStokPosko',
+                                ikon: Icons.inventory_2_outlined,
+                                warna: cs.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _KartuRingkasan(
+                                judul: 'Item Stok Kritis',
+                                nilai: '$_itemStokKritis',
+                                ikon: Icons.warning_amber_rounded,
+                                warna: _itemStokKritis > 0
+                                    ? cs.error
+                                    : Colors.green.shade700,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _KartuRingkasan(
+                                judul: 'Permintaan Aktif',
+                                nilai: '$_permintaanAktif',
+                                ikon: Icons.campaign_outlined,
+                                warna: Colors.orange.shade800,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      _MenuAksesCepat(
-                        judul: 'Permintaan Darurat',
-                        subjudul: 'Ajukan kebutuhan mendesak',
-                        ikon: Icons.emergency_outlined,
-                        warna: Colors.redAccent,
-                        onTap: () => _bukaHalaman(
-                          PermintaanPage(
-                            kodePosko: widget.preferensi.poskoAktif,
-                            repository: _permintaanRepo,
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: Text(
+                          'Menu Operasi Lapangan',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
-                      _MenuAksesCepat(
-                        judul: 'Serah Terima (POD)',
-                        subjudul: 'Foto bukti & koordinat GPS',
-                        ikon: Icons.verified_user_outlined,
-                        warna: Colors.deepOrange,
-                        onTap: () => _bukaHalaman(
-                          SerahTerimaPage(
-                            kodePosko: widget.preferensi.poskoAktif,
-                            namaPetugas: widget.preferensi.namaPetugas,
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.35,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          _MenuAksesCepat(
+                            judul: 'Stok Posko',
+                            subjudul: 'Inventaris & filter kategori',
+                            ikon: Icons.inventory_outlined,
+                            warna: Colors.teal,
+                            onTap: () => _bukaHalaman(
+                              StokPoskoPage(
+                                kodePosko: widget.preferensi.poskoAktif,
+                                repository: _stokRepo,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      _MenuAksesCepat(
-                        judul: 'Peta Posko',
-                        subjudul: 'Sebaran posko OpenStreetMap',
-                        ikon: Icons.map_outlined,
-                        warna: Colors.blue,
-                        onTap: () => _bukaHalaman(const PetaPoskoPage()),
+                          _MenuAksesCepat(
+                            judul: 'Pindai QR',
+                            subjudul: 'Bongkar muat +/- otomatis',
+                            ikon: Icons.qr_code_scanner,
+                            warna: Colors.indigo,
+                            onTap: () => _bukaHalaman(
+                              PindaiBarangPage(
+                                kodePosko: widget.preferensi.poskoAktif,
+                                repository: _stokRepo,
+                              ),
+                            ),
+                          ),
+                          _MenuAksesCepat(
+                            judul: 'Permintaan Darurat',
+                            subjudul: 'Ajukan kebutuhan mendesak',
+                            ikon: Icons.emergency_outlined,
+                            warna: Colors.redAccent,
+                            onTap: () => _bukaHalaman(
+                              PermintaanPage(
+                                kodePosko: widget.preferensi.poskoAktif,
+                                repository: _permintaanRepo,
+                              ),
+                            ),
+                          ),
+                          _MenuAksesCepat(
+                            judul: 'Serah Terima (POD)',
+                            subjudul: 'Foto bukti & koordinat GPS',
+                            ikon: Icons.verified_user_outlined,
+                            warna: Colors.deepOrange,
+                            onTap: () => _bukaHalaman(
+                              SerahTerimaPage(
+                                kodePosko: widget.preferensi.poskoAktif,
+                                namaPetugas: widget.preferensi.namaPetugas,
+                              ),
+                            ),
+                          ),
+                          _MenuAksesCepat(
+                            judul: 'Peta Posko',
+                            subjudul: 'Sebaran posko OpenStreetMap',
+                            ikon: Icons.map_outlined,
+                            warna: Colors.blue,
+                            onTap: () => _bukaHalaman(const PetaPoskoPage()),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                ),
     );
   }
 }

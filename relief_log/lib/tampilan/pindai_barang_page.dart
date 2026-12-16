@@ -22,6 +22,8 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
   bool _modeMasuk = true;
   bool _sedangProses = false;
   String? _statusPesan;
+  String? _kodeTerakhir;
+  DateTime? _waktuScanTerakhir;
 
   @override
   void initState() {
@@ -35,12 +37,26 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
     super.dispose();
   }
 
-  Future<void> _prosesKode(String kode) async {
-    if (_sedangProses || kode.trim().isEmpty) return;
-    setState(() => _sedangProses = true);
+  Future<void> _prosesKode(String kode, {bool dariKamera = false}) async {
+    final bersih = kode.trim().toUpperCase();
+    if (_sedangProses || bersih.isEmpty) return;
+
+    if (dariKamera &&
+        _kodeTerakhir == bersih &&
+        _waktuScanTerakhir != null &&
+        DateTime.now().difference(_waktuScanTerakhir!) <
+            const Duration(seconds: 2)) {
+      return;
+    }
+
+    setState(() {
+      _sedangProses = true;
+      _kodeTerakhir = bersih;
+      _waktuScanTerakhir = DateTime.now();
+    });
 
     final stok = await _repo.cariByKodeBarang(
-      kode.trim().toUpperCase(),
+      bersih,
       kodePosko: widget.kodePosko,
     );
 
@@ -49,7 +65,7 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
       setState(() {
         _sedangProses = false;
         _statusPesan =
-            'Kode "$kode" tidak ditemukan di posko ${widget.kodePosko}.';
+            'Kode "$bersih" tidak ditemukan di posko ${widget.kodePosko}.';
       });
       return;
     }
@@ -61,7 +77,7 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
     setState(() {
       _sedangProses = false;
       _statusPesan = updated != null
-          ? '${updated.namaBarang}: stok ${ _modeMasuk ? "+1" : "-1" } menjadi ${updated.jumlah} ${updated.satuan}.'
+          ? '${updated.namaBarang}: stok ${_modeMasuk ? "+1" : "-1"} menjadi ${updated.jumlah} ${updated.satuan}.'
           : 'Gagal memperbarui stok.';
     });
   }
@@ -105,8 +121,31 @@ class _PindaiBarangPageState extends State<PindaiBarangPage> {
                     final barcode = capture.barcodes.firstOrNull;
                     final raw = barcode?.rawValue;
                     if (raw != null && raw.isNotEmpty) {
-                      _prosesKode(raw);
+                      _prosesKode(raw, dariKamera: true);
                     }
+                  },
+                  errorBuilder: (context, error) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.videocam_off_outlined,
+                              color: Colors.white70,
+                              size: 42,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Kamera tidak tersedia (${error.errorCode.name}).\nGunakan input manual kode QR di bawah.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
                   },
                 ),
               ),

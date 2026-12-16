@@ -3,8 +3,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../data/serah_terima_repository.dart';
 import '../data/stok_repository.dart';
+import '../layanan/layanan_lokasi.dart';
 import '../model/posko.dart';
 import '../model/serah_terima.dart';
+import '../widget/status_tampilan.dart';
 
 class PetaPoskoPage extends StatefulWidget {
   const PetaPoskoPage({super.key});
@@ -16,9 +18,12 @@ class PetaPoskoPage extends StatefulWidget {
 class _PetaPoskoPageState extends State<PetaPoskoPage> {
   final _stokRepo = StokRepository();
   final _podRepo = SerahTerimaRepository();
+  final _layananLokasi = LayananLokasi();
   final Map<String, bool> _statusKritisPosko = {};
   List<SerahTerima> _riwayatPod = [];
   bool _loading = true;
+  String? _errorPesan;
+  bool _tileLuring = false;
 
   @override
   void initState() {
@@ -27,27 +32,47 @@ class _PetaPoskoPageState extends State<PetaPoskoPage> {
   }
 
   Future<void> _muatDataPeta() async {
-    final semuaStok = await _stokRepo.ambilSemua();
-    final pod = await _podRepo.ambilSemua();
-
-    final kritisMap = <String, bool>{};
-    for (final p in Posko.daftarPoskoDefault) {
-      final stokPosko =
-          semuaStok.where((s) => s.kodePosko == p.kodePosko).toList();
-      kritisMap[p.kodePosko] = stokPosko.any((s) => s.isKritis);
-    }
-
-    if (!mounted) return;
     setState(() {
-      _statusKritisPosko
-        ..clear()
-        ..addAll(kritisMap);
-      _riwayatPod = pod;
-      _loading = false;
+      _loading = true;
+      _errorPesan = null;
     });
+    try {
+      final semuaStok = await _stokRepo.ambilSemua();
+      final pod = await _podRepo.ambilSemua();
+
+      final kritisMap = <String, bool>{};
+      for (final p in Posko.daftarPoskoDefault) {
+        final stokPosko =
+            semuaStok.where((s) => s.kodePosko == p.kodePosko).toList();
+        kritisMap[p.kodePosko] = stokPosko.any((s) => s.isKritis);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _statusKritisPosko
+          ..clear()
+          ..addAll(kritisMap);
+        _riwayatPod = pod;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorPesan = 'Gagal memuat data sebaran posko: $e';
+      });
+    }
   }
 
   void _tampilkanInfoPosko(Posko posko, bool kritis) {
+    final gudang = Posko.daftarPoskoDefault.first;
+    final jarakKm = _layananLokasi.hitungJarakKm(
+      gudang.latitude,
+      gudang.longitude,
+      posko.latitude,
+      posko.longitude,
+    );
+
     showModalBottomSheet(
       context: context,
       builder: (_) => Padding(
@@ -65,8 +90,12 @@ class _PetaPoskoPageState extends State<PetaPoskoPage> {
             ),
             const SizedBox(height: 6),
             Text('Kode: ${posko.kodePosko} • Kec. ${posko.kecamatan}'),
-            if (!posko.isGudangInduk)
+            if (!posko.isGudangInduk) ...[
               Text('Jumlah Pengungsi: ${posko.jumlahPengungsi} jiwa'),
+              Text(
+                'Jarak dari Gudang Induk: ${jarakKm.toStringAsFixed(2)} km',
+              ),
+            ],
             const SizedBox(height: 8),
             Chip(
               label: Text(
@@ -134,58 +163,84 @@ class _PetaPoskoPageState extends State<PetaPoskoPage> {
       appBar: AppBar(title: const Text('Peta Sebaran Posko & Armada')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Expanded(
-                  child: FlutterMap(
-                    options: const MapOptions(
-                      initialCenter: LatLng(-6.8200, 107.1350),
-                      initialZoom: 12.2,
+          : _errorPesan != null
+              ? StatusTampilan.gagal(
+                  pesan: _errorPesan!,
+                  onCobaLagi: _muatDataPeta,
+                )
+              : Column(
+                  children: [
+                    if (_tileLuring)
+                      Container(
+                        width: double.infinity,
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: const Text(
+                          'Peta dasar OSM tidak dapat dimuat (Mode Luring). Pin posko tetap ditampilkan.',
+                          style: TextStyle(fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    Expanded(
+                      child: FlutterMap(
+                        options: const MapOptions(
+                          initialCenter: LatLng(-6.8200, 107.1350),
+                          initialZoom: 12.2,
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.ulbi.relieflog',
+                            errorTileCallback: (_, _, _) {
+                              if (!_tileLuring && mounted) {
+                                setState(() => _tileLuring = true);
+                              }
+                            },
+                          ),
+                          MarkerLayer(
+                            markers: [...poskoMarkers, ...podMarkers],
+                          ),
+                        ],
+                      ),
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.ulbi.relieflog',
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      MarkerLayer(markers: [...poskoMarkers, ...podMarkers]),
-                    ],
-                  ),
+                      child: const Wrap(
+                        spacing: 14,
+                        runSpacing: 6,
+                        children: [
+                          _LegendaItem(
+                            warna: Colors.indigo,
+                            ikon: Icons.warehouse,
+                            label: 'Gudang Induk',
+                          ),
+                          _LegendaItem(
+                            warna: Colors.green,
+                            ikon: Icons.location_on,
+                            label: 'Posko Aman',
+                          ),
+                          _LegendaItem(
+                            warna: Colors.red,
+                            ikon: Icons.warning_amber_rounded,
+                            label: 'Butuh Bantuan Kritis',
+                          ),
+                          _LegendaItem(
+                            warna: Colors.deepOrange,
+                            ikon: Icons.local_shipping,
+                            label: 'Titik POD',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Wrap(
-                    spacing: 14,
-                    runSpacing: 6,
-                    children: const [
-                      _LegendaItem(
-                        warna: Colors.indigo,
-                        ikon: Icons.warehouse,
-                        label: 'Gudang Induk',
-                      ),
-                      _LegendaItem(
-                        warna: Colors.green,
-                        ikon: Icons.location_on,
-                        label: 'Posko Aman',
-                      ),
-                      _LegendaItem(
-                        warna: Colors.red,
-                        ikon: Icons.warning_amber_rounded,
-                        label: 'Butuh Bantuan Kritis',
-                      ),
-                      _LegendaItem(
-                        warna: Colors.deepOrange,
-                        ikon: Icons.local_shipping,
-                        label: 'Titik POD',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

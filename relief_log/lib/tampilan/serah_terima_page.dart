@@ -5,6 +5,7 @@ import '../data/serah_terima_repository.dart';
 import '../layanan/layanan_lokasi.dart';
 import '../model/posko.dart';
 import '../model/serah_terima.dart';
+import '../widget/status_tampilan.dart';
 
 class SerahTerimaPage extends StatefulWidget {
   final String kodePosko;
@@ -37,6 +38,8 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
   String _infoLokasi = 'Belum direkam';
   String? _fotoBase64;
   bool _sedangProses = false;
+  bool _loadingRiwayat = true;
+  String? _errorRiwayat;
   List<SerahTerima> _riwayat = [];
 
   @override
@@ -58,9 +61,24 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
   }
 
   Future<void> _muatRiwayat() async {
-    final list = await _repo.ambilSemua();
-    if (!mounted) return;
-    setState(() => _riwayat = list);
+    setState(() {
+      _loadingRiwayat = true;
+      _errorRiwayat = null;
+    });
+    try {
+      final list = await _repo.ambilSemua();
+      if (!mounted) return;
+      setState(() {
+        _riwayat = list;
+        _loadingRiwayat = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingRiwayat = false;
+        _errorRiwayat = 'Gagal memuat riwayat POD: $e';
+      });
+    }
   }
 
   Future<void> _rekamLokasi() async {
@@ -129,6 +147,41 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
       const SnackBar(content: Text('Bukti Serah Terima (POD) tersimpan lokal.')),
     );
     _muatRiwayat();
+  }
+
+  void _tampilkanPratinjauFoto(SerahTerima pod) {
+    if (pod.fotoBuktiBase64 == null) return;
+    showDialog(
+      context: context,
+      builder: (_) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppBar(
+              title: Text(pod.nomorManifest),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            Image.memory(
+              base64Decode(pod.fotoBuktiBase64!),
+              fit: BoxFit.contain,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Penerima: ${pod.penerima}\n${pod.rincianBarang}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -241,28 +294,53 @@ class _SerahTerimaPageState extends State<SerahTerimaPage> {
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          ..._riwayat.map(
-            (pod) => Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  child: Icon(
-                    pod.fotoBuktiBase64 != null
-                        ? Icons.photo_camera
-                        : Icons.assignment_turned_in_outlined,
+          if (_loadingRiwayat)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_errorRiwayat != null)
+            StatusTampilan.gagal(
+              pesan: _errorRiwayat!,
+              onCobaLagi: _muatRiwayat,
+            )
+          else if (_riwayat.isEmpty)
+            StatusTampilan.kosong(
+              judul: 'Belum Ada Riwayat POD',
+              subjudul: 'Bukti serah terima yang disimpan akan tampil di sini.',
+            )
+          else
+            ..._riwayat.map(
+              (pod) => Card(
+                child: ListTile(
+                  onTap: pod.fotoBuktiBase64 != null
+                      ? () => _tampilkanPratinjauFoto(pod)
+                      : null,
+                  leading: pod.fotoBuktiBase64 != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                            base64Decode(pod.fotoBuktiBase64!),
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : const CircleAvatar(
+                          child: Icon(Icons.assignment_turned_in_outlined),
+                        ),
+                  title: Text('${pod.nomorManifest} • ${pod.kodePosko}'),
+                  subtitle: Text(
+                    'Penerima: ${pod.penerima}\n${pod.rincianBarang}\nGPS: ${pod.latitude.toStringAsFixed(4)}, ${pod.longitude.toStringAsFixed(4)}',
                   ),
-                ),
-                title: Text('${pod.nomorManifest} • ${pod.kodePosko}'),
-                subtitle: Text(
-                  'Penerima: ${pod.penerima}\n${pod.rincianBarang}\nGPS: ${pod.latitude.toStringAsFixed(4)}, ${pod.longitude.toStringAsFixed(4)}',
-                ),
-                isThreeLine: true,
-                trailing: Icon(
-                  pod.tersinkron ? Icons.cloud_done : Icons.cloud_off,
-                  color: pod.tersinkron ? Colors.green : Colors.orange,
+                  isThreeLine: true,
+                  trailing: Icon(
+                    pod.tersinkron ? Icons.cloud_done : Icons.cloud_off,
+                    color: pod.tersinkron ? Colors.green : Colors.orange,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

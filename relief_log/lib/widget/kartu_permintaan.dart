@@ -4,11 +4,13 @@ import '../model/permintaan_darurat.dart';
 class KartuPermintaan extends StatelessWidget {
   final PermintaanDarurat permintaan;
   final ValueChanged<String>? onUbahStatus;
+  final VoidCallback? onHapus;
 
   const KartuPermintaan({
     super.key,
     required this.permintaan,
     this.onUbahStatus,
+    this.onHapus,
   });
 
   Color _warnaPrioritas(BuildContext context, String prioritas) {
@@ -123,6 +125,14 @@ class KartuPermintaan extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const Spacer(),
+                if (onHapus != null)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    tooltip: 'Hapus permintaan',
+                    color: Theme.of(context).colorScheme.error,
+                    onPressed: onHapus,
+                    visualDensity: VisualDensity.compact,
+                  ),
                 if (onUbahStatus != null && permintaan.status != 'Selesai')
                   PopupMenuButton<String>(
                     onSelected: onUbahStatus,
@@ -134,9 +144,9 @@ class KartuPermintaan extends StatelessWidget {
                           ),
                         )
                         .toList(),
-                    child: Chip(
-                      label: const Text('Update Status'),
-                      avatar: const Icon(Icons.sync_alt, size: 16),
+                    child: const Chip(
+                      label: Text('Update Status'),
+                      avatar: Icon(Icons.sync_alt, size: 16),
                       visualDensity: VisualDensity.compact,
                     ),
                   ),

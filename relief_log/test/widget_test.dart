@@ -4,6 +4,8 @@ import 'package:relief_log/data/database_lokal.dart';
 import 'package:relief_log/data/preferensi.dart';
 import 'package:relief_log/main.dart';
 import 'package:relief_log/tampilan/form_permintaan_page.dart';
+import 'package:relief_log/widget/banner_sinkronisasi.dart';
+import 'package:relief_log/widget/status_tampilan.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -46,5 +48,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Jenis kebutuhan wajib diisi'), findsOneWidget);
+  });
+
+  testWidgets('StatusTampilan gagal dan BannerSinkronisasi mode luring tampil benar',
+      (WidgetTester tester) async {
+    var retried = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              BannerSinkronisasi(
+                jumlahBelumSinkron: 2,
+                sedangSinkron: false,
+                modeLuring: true,
+                onSinkronkan: () {},
+              ),
+              Expanded(
+                child: StatusTampilan.gagal(
+                  pesan: 'Koneksi database terputus',
+                  onCobaLagi: () => retried = true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mode Luring • 2 data belum sinkron'), findsOneWidget);
+    expect(find.text('Gagal Memuat Data'), findsOneWidget);
+
+    await tester.tap(find.text('Coba Lagi'));
+    expect(retried, isTrue);
   });
 }

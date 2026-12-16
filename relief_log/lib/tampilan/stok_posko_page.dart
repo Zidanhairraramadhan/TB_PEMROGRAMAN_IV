@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/stok_repository.dart';
 import '../model/stok_posko.dart';
 import '../widget/kartu_stok.dart';
+import '../widget/status_tampilan.dart';
 import 'form_stok_page.dart';
 import 'pindai_barang_page.dart';
 
@@ -26,6 +27,7 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
   bool _semuaPosko = false;
   List<StokPosko> _daftarStok = [];
   bool _loading = true;
+  String? _errorPesan;
 
   @override
   void initState() {
@@ -41,17 +43,28 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
   }
 
   Future<void> _muatData() async {
-    setState(() => _loading = true);
-    final hasil = await _repo.ambilSemua(
-      kodePosko: _semuaPosko ? null : widget.kodePosko,
-      kategori: _kategoriDipilih,
-      kataKunci: _searchCtrl.text,
-    );
-    if (!mounted) return;
     setState(() {
-      _daftarStok = hasil;
-      _loading = false;
+      _loading = true;
+      _errorPesan = null;
     });
+    try {
+      final hasil = await _repo.ambilSemua(
+        kodePosko: _semuaPosko ? null : widget.kodePosko,
+        kategori: _kategoriDipilih,
+        kataKunci: _searchCtrl.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _daftarStok = hasil;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorPesan = 'Terjadi kesalahan membaca data stok lokal: $e';
+      });
+    }
   }
 
   Future<void> _ubahJumlah(StokPosko item, int delta) async {
@@ -75,7 +88,10 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
               await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => PindaiBarangPage(kodePosko: widget.kodePosko),
+                  builder: (_) => PindaiBarangPage(
+                    kodePosko: widget.kodePosko,
+                    repository: _repo,
+                  ),
                 ),
               );
               _muatData();
@@ -141,38 +157,45 @@ class _StokPoskoPageState extends State<StokPoskoPage> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _daftarStok.isEmpty
-                    ? const Center(
-                        child: Text('Belum ada item logistik sesuai filter.'),
+                : _errorPesan != null
+                    ? StatusTampilan.gagal(
+                        pesan: _errorPesan!,
+                        onCobaLagi: _muatData,
                       )
-                    : RefreshIndicator(
-                        onRefresh: _muatData,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.only(bottom: 80),
-                          itemCount: _daftarStok.length,
-                          itemBuilder: (context, idx) {
-                            final item = _daftarStok[idx];
-                            return KartuStok(
-                              stok: item,
-                              onTambah: () => _ubahJumlah(item, 1),
-                              onKurang: () => _ubahJumlah(item, -1),
-                              onEdit: () async {
-                                final updated = await Navigator.push<bool>(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => FormStokPage(
-                                      kodePosko: widget.kodePosko,
-                                      stokAwal: item,
-                                      repository: _repo,
-                                    ),
-                                  ),
+                    : _daftarStok.isEmpty
+                        ? StatusTampilan.kosong(
+                            judul: 'Stok Logistik Kosong',
+                            subjudul:
+                                'Belum ada item logistik yang cocok dengan filter posko atau kata kunci.',
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _muatData,
+                            child: ListView.builder(
+                              padding: const EdgeInsets.only(bottom: 80),
+                              itemCount: _daftarStok.length,
+                              itemBuilder: (context, idx) {
+                                final item = _daftarStok[idx];
+                                return KartuStok(
+                                  stok: item,
+                                  onTambah: () => _ubahJumlah(item, 1),
+                                  onKurang: () => _ubahJumlah(item, -1),
+                                  onEdit: () async {
+                                    final updated = await Navigator.push<bool>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => FormStokPage(
+                                          kodePosko: widget.kodePosko,
+                                          stokAwal: item,
+                                          repository: _repo,
+                                        ),
+                                      ),
+                                    );
+                                    if (updated == true) _muatData();
+                                  },
                                 );
-                                if (updated == true) _muatData();
                               },
-                            );
-                          },
-                        ),
-                      ),
+                            ),
+                          ),
           ),
         ],
       ),

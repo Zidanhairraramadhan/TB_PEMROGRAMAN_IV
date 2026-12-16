@@ -72,6 +72,40 @@ class _FormStokPageState extends State<FormStokPage> {
     Navigator.pop(context, true);
   }
 
+  Future<void> _hapus() async {
+    final id = widget.stokAwal?.id;
+    if (id == null) return;
+
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Item Stok?'),
+        content: Text(
+          'Item "${widget.stokAwal?.namaBarang}" akan dihapus dari penyimpanan lokal posko.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true) return;
+    setState(() => _menyimpan = true);
+    await _repo.hapus(id);
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.stokAwal != null;
@@ -79,6 +113,14 @@ class _FormStokPageState extends State<FormStokPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEdit ? 'Ubah Stok Logistik' : 'Tambah Stok Logistik'),
+        actions: [
+          if (isEdit && widget.stokAwal?.id != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Hapus Stok',
+              onPressed: _menyimpan ? null : _hapus,
+            ),
+        ],
       ),
       body: Form(
         key: _formKey,

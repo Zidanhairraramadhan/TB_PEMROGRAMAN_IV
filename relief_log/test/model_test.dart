@@ -1,5 +1,11 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:relief_log/data/database_lokal.dart';
+import 'package:relief_log/data/permintaan_repository.dart';
+import 'package:relief_log/data/serah_terima_repository.dart';
+import 'package:relief_log/data/sinkronisasi_api.dart';
 import 'package:relief_log/data/stok_repository.dart';
 import 'package:relief_log/model/permintaan_darurat.dart';
 import 'package:relief_log/model/posko.dart';
@@ -82,8 +88,8 @@ void main() {
     });
   });
 
-  group('StokRepository Offline-First (Sembast)', () {
-    test('CRUD stok, pencarian RegExp, dan +/- jumlah tidak negatif', () async {
+  group('Repositori Offline-First & SinkronisasiApi', () {
+    test('StokRepository CRUD, pencarian RegExp, hapus, dan +/- jumlah', () async {
       final dbLokal = DatabaseLokal();
       await dbLokal.gunakanDatabaseTest(seed: false);
       final repo = StokRepository(dbLokal: dbLokal);
@@ -109,6 +115,96 @@ void main() {
 
       final setelahTambah = await repo.ubahJumlah(id, 10);
       expect(setelahTambah?.jumlah, 10);
+
+      await repo.hapus(id);
+      expect(await repo.ambilSemua(), isEmpty);
+    });
+
+    test('PermintaanRepository & SerahTerimaRepository CRUD', () async {
+      final dbLokal = DatabaseLokal();
+      await dbLokal.gunakanDatabaseTest(seed: false);
+      final reqRepo = PermintaanRepository(dbLokal: dbLokal);
+      final podRepo = SerahTerimaRepository(dbLokal: dbLokal);
+
+      final reqId = await reqRepo.simpan(
+        PermintaanDarurat(
+          kodeRequest: 'REQ-2026-0999',
+          kodePosko: 'PSK-CJR-01',
+          namaKebutuhan: 'Tenda Darurat',
+          jumlahDiminta: 5,
+          prioritas: 'Kritis',
+        ),
+      );
+      await reqRepo.ubahStatus(reqId, 'Dikirim');
+      final listReq = await reqRepo.ambilSemua();
+      expect(listReq.first.status, 'Dikirim');
+
+      await reqRepo.hapus(reqId);
+      expect(await reqRepo.ambilSemua(), isEmpty);
+
+      await podRepo.simpan(
+        SerahTerima(
+          nomorManifest: 'MNF-2026-0777',
+          kodePosko: 'PSK-CJR-01',
+          penerima: 'Budi',
+          rincianBarang: '5 Tenda',
+          latitude: -6.82,
+          longitude: 107.13,
+        ),
+      );
+      final listPod = await podRepo.ambilSemua();
+      expect(listPod.length, 1);
+      expect(listPod.first.tersinkron, isFalse);
+    });
+
+    test('SinkronisasiApi berhasil saat daring dan modeLuring saat gagal', () async {
+      final dbLokal = DatabaseLokal();
+      await dbLokal.gunakanDatabaseTest(seed: false);
+      final stokRepo = StokRepository(dbLokal: dbLokal);
+      final reqRepo = PermintaanRepository(dbLokal: dbLokal);
+      final podRepo = SerahTerimaRepository(dbLokal: dbLokal);
+
+      await stokRepo.simpan(
+        StokPosko(
+          kodeBarang: 'LOG-01',
+          namaBarang: 'Beras',
+          kategori: 'Pangan',
+          satuan: 'karung',
+          kodePosko: 'PSK-CJR-01',
+          jumlah: 10,
+          ambangMinimum: 2,
+        ),
+      );
+
+      final offlineClient = MockClient(
+        (_) async => throw Exception('No network'),
+      );
+      final apiOffline = SinkronisasiApi(
+        client: offlineClient,
+        stokRepo: stokRepo,
+        permintaanRepo: reqRepo,
+        serahTerimaRepo: podRepo,
+      );
+
+      final hasilOffline = await apiOffline.sinkronkanSemua();
+      expect(hasilOffline.berhasil, isFalse);
+      expect(hasilOffline.modeLuring, isTrue);
+      expect(hasilOffline.sisaBelumSinkron, 1);
+
+      final onlineClient = MockClient(
+        (_) async => http.Response(jsonEncode({'id': 1}), 200),
+      );
+      final apiOnline = SinkronisasiApi(
+        client: onlineClient,
+        stokRepo: stokRepo,
+        permintaanRepo: reqRepo,
+        serahTerimaRepo: podRepo,
+      );
+
+      final hasilOnline = await apiOnline.sinkronkanSemua();
+      expect(hasilOnline.berhasil, isTrue);
+      expect(hasilOnline.modeLuring, isFalse);
+      expect(hasilOnline.sisaBelumSinkron, 0);
     });
   });
 }

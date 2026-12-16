@@ -56,7 +56,7 @@ Saat pertama kali membuka aplikasi, Anda akan berada di halaman **Beranda (`RELI
 3. Gunakan **Chip Kategori** (`Semua`, `Pangan`, `Medis`, `Sandang`, `Hunian/Tenda`, `Air Bersih`) untuk memfilter daftar.
 4. Ketuk ikon **Filter Posko** di kanan atas untuk beralih antara stok posko aktif saja atau seluruh posko.
 5. Gunakan tombol **`+`** dan **`-`** pada kartu barang untuk memperbarui jumlah stok masuk/keluar secara cepat.
-6. Ketuk **Tambah Stok** (tombol kanan bawah) untuk menambah logistik baru, atau ketuk salah satu kartu barang untuk mengubah datanya.
+6. Ketuk **Tambah Stok** (tombol kanan bawah) untuk menambah logistik baru, atau ketuk salah satu kartu barang untuk mengubah atau menghapus datanya (ikon tempat sampah di kanan atas).
 
 ### C. Pemindai QR Bongkar Muat (`Pindai QR`)
 1. Ketuk menu **Pindai QR** dari Beranda atau ikon QR di halaman Stok Posko.
@@ -73,14 +73,14 @@ Saat pertama kali membuka aplikasi, Anda akan berada di halaman **Beranda (`RELI
    - Masukkan **Kode Permintaan** dengan format `REQ-YYYY-NNNN` (terisi otomatis, dapat disesuaikan).
    - Isi **Jenis Kebutuhan Mendesak**, **Jumlah Diminta**, **Tingkat Prioritas** (`Kritis`, `Tinggi`, `Normal`), dan **Catatan Kondisi Lapangan**.
    - Tekan **Kirim Permintaan**.
-4. Pada kartu permintaan yang belum selesai, gunakan tombol **Update Status** untuk mengubah status ke `Menunggu`, `Dikirim`, atau `Selesai`.
+4. Pada kartu permintaan yang belum selesai, gunakan tombol **Update Status** untuk mengubah status ke `Menunggu`, `Dikirim`, atau `Selesai`, atau ketuk ikon **Hapus** untuk membatalkan permintaan.
 
 ### E. Verifikasi Serah Terima / Digital POD (`Serah Terima (POD)`)
 1. Ketuk menu **Serah Terima (POD)** di Beranda.
 2. Isi **Nomor Manifest Pengiriman**, **Nama Koordinator Penerima**, dan **Rincian Barang & Jumlah Riil**.
 3. Koordinat **GPS** direkam otomatis (tekan ikon *refresh* untuk memperbarui titik GPS; jika GPS nonaktif, sistem memakai titik koordinat posko sebagai cadangan).
 4. Ambil foto bukti serah terima melalui **Ambil Foto** (Kamera) atau **Dari Galeri**.
-5. Tekan **Simpan Bukti Serah Terima**. Riwayat serah terima akan muncul di bagian bawah halaman.
+5. Tekan **Simpan Bukti Serah Terima**. Riwayat serah terima akan muncul di bagian bawah halaman (ketuk item yang memiliki foto untuk melihat pratinjau ukuran penuh).
 
 ### F. Peta Sebaran Posko (`Peta Posko`)
 1. Ketuk menu **Peta Posko** di Beranda untuk melihat peta interaktif berbasis **OpenStreetMap**.
@@ -89,4 +89,4 @@ Saat pertama kali membuka aplikasi, Anda akan berada di halaman **Beranda (`RELI
    - **Hijau**: Posko dalam kondisi stok aman.
    - **Merah**: Posko membutuhkan bantuan kritis (ada stok di bawah ambang minimum).
    - **Oranye (Truk)**: Titik lokasi riwayat Serah Terima (POD).
-3. Ketuk pin posko pada peta untuk melihat detail nama posko, kecamatan, jumlah pengungsi, dan status stoknya.
+3. Ketuk pin posko pada peta untuk melihat detail nama posko, kecamatan, jumlah pengungsi, jarak dari Gudang Induk (km), dan status stoknya.
